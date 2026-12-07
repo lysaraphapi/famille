@@ -204,8 +204,14 @@
   .virement.fait .coche { background: rgba(255,255,255,.8); border-color: rgba(255,255,255,.9); }
   .virement .coche svg { stroke: #9dbbb0; }
   .virement.fait .qui, .virement.fait b { opacity: .38; }
+  .virement.info { cursor: default; }
+  .virement.info .coche { visibility: hidden; }
+  .virement.info .qui { color: #5e7c71; font-size: 15px; }
+  .virement.info b { font-size: 16px; font-weight: 500; }
 
   .tuiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 28px; }
+  /* Charges, Crédits, Épargne, Impôts : un peu d'air sous l'en-tête, pour que son fondu ne touche pas les bulles */
+  #vue > .tuiles:first-child, #vue > .pile:first-child, #vue > .annees:first-child { margin-top: 24px; }
   .tuile { border-radius: var(--rayon); padding: 14px 16px; }
   .tuile span { display: block; font-size: 11.5px; font-weight: 500; color: var(--discret); }
   .tuile b { display: block; margin-top: 4px; font-size: 17px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -409,6 +415,13 @@
   .vide-val { color: var(--fait); font-weight: 400; }
 
   /* Espace Coffre */
+  .cherche-drive { display: flex; gap: 8px; margin: 10px 0 18px; }
+  .cherche-drive input {
+    flex: 1; min-width: 0; padding: 11px 14px; border: 1px solid var(--bord); border-radius: 13px;
+    background: rgba(255,255,255,.75); font-size: 16px; -webkit-appearance: none; appearance: none;
+  }
+  .cherche-drive input:focus { outline: 2px solid var(--accent-pastel); outline-offset: -1px; }
+  .cherche-drive .bouton { flex: none; padding: 0 16px; }
   .coffre-etat { margin: 12px 0 22px; padding: 24px 20px 20px; text-align: center; }
   .coffre-etat svg { width: 30px; height: 30px; color: var(--accent); }
   .coffre-etat h4 { margin: 6px 0 4px; font-size: 16px; font-weight: 600; }
@@ -519,7 +532,8 @@
     width: 100%; padding: 12px 14px; border: 1px solid var(--bord); border-radius: 13px;
     background: rgba(255,255,255,.75); font-size: 16px; -webkit-appearance: none; appearance: none;
   }
-  .champ input:focus, .champ select:focus { outline: 2px solid var(--accent-pastel); outline-offset: -1px; }
+  .champ textarea { min-height: 160px; resize: vertical; line-height: 1.4; }
+  .champ input:focus, .champ select:focus, .champ textarea:focus { outline: 2px solid var(--accent-pastel); outline-offset: -1px; }
   .champ.case { display: flex; align-items: center; gap: 12px; }
   .champ.case input { width: 20px; height: 20px; accent-color: var(--accent); }
   .champ.case > span { margin: 0; font-size: 14.5px; color: var(--texte); }
@@ -602,6 +616,7 @@ const stock = {
 
 let d = null;                 // dernières données reçues (voir donnees_ dans Code.gs)
 let anneeImpots = null;
+let compteMois = 'Joint';   // onglet Mois : compte affiché (« Joint » ou une personne)
 const ouverts = new Set();    // échéanciers dépliés
 
 class CodeRefuse extends Error {}
@@ -875,6 +890,7 @@ const ICONES = {
   codes: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
   comptes: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17a3.5 3.5 0 017 0M15 10h3M15 14h3"/>',
   documents: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   copier: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h8"/>',
   ouvrir: '<path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 01-2 2H6a2 2 0 01-2-2V8a2 2 0 012-2h4"/>',
   cadenasOuvert: '<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 016.8-1.2"/>',
@@ -953,6 +969,14 @@ function vueMois() {
     <button class="lien" data-action="cloturer">Clôturer le mois</button></div>` : '';
   const c = calculerMois(d.lignes, d.personnes, d.arrondi);
   const avecVirement = d.personnes.filter(p => c.pers[p].ligne);
+  // Choix du compte affiché : joint, ou le compte perso de chacun (s'il y a des charges dessus ce mois-ci)
+  const chargesPerso = p => d.lignes.filter(l => l.compte === p && l.type === 'Charge');
+  const perso = d.personnes.filter(p => chargesPerso(p).length);
+  if (compteMois !== 'Joint' && perso.indexOf(compteMois) < 0) compteMois = 'Joint';
+  const choix = perso.length ? `<div class="segment">${[['Joint', 'Compte joint']].concat(perso.map(p => [p, perso.length > 1 ? 'Perso ' + p : 'Perso']))
+    .map(([v, t]) => `<button class="${v === compteMois ? 'actif' : ''}" data-action="compte-mois" data-v="${esc(v)}" aria-pressed="${v === compteMois}">${esc(t)}</button>`).join('')}</div>` : '';
+  if (compteMois !== 'Joint') return barre + bandeau + choix + vuePerso(compteMois, c, chargesPerso(compteMois), !!ferme);
+
   const hero = `<div class="hero"><h3>À virer sur le compte joint</h3>
     ${avecVirement.map(p => {
       const v = c.pers[p];
@@ -972,14 +996,30 @@ function vueMois() {
     { pointer: true, verrou: !!ferme, nom: 'Virement de ' + p, montant: c.pers[p].virement }))
     .concat(duJoint.filter(l => l.type === 'Rentrée').map(l => ligneHtml(l, { pointer: true, verrou: !!ferme })));
   const moins = duJoint.filter(l => l.type !== 'Rentrée').map(l => ligneHtml(l, { pointer: true, verrou: !!ferme }));
-  let blocs = bloc('Compte joint', plus.join('') + (plus.length && moins.length ? '<div class="separateur" role="separator"></div>' : '') + moins.join(''), 'pointage');
+  const blocs = bloc('Compte joint', plus.join('') + (plus.length && moins.length ? '<div class="separateur" role="separator"></div>' : '') + moins.join(''), 'pointage');
+  return barre + bandeau + choix + hero + tuiles + blocs;
+}
 
-  // Comptes perso : seulement ce qui est payé depuis ce compte (ni salaire, ni virement)
-  d.personnes.forEach(p => {
-    const lignes = d.lignes.filter(l => l.compte === p && l.type === 'Charge').map(avecOrdre).sort(parJour);
-    if (lignes.length) blocs += bloc(p, lignes.map(l => ligneHtml(l, { pointer: true, verrou: !!ferme })).join(''), 'pointage');
-  });
-  return barre + bandeau + hero + tuiles + blocs;
+/** Onglet Mois, compte perso d'une personne : salaire, virement au joint, charges payées depuis ce compte. */
+function vuePerso(p, c, charges, verrou) {
+  const salaire = somme(d.lignes.filter(l => l.compte === p && l.type === 'Rentrée'));
+  const v = c.pers[p], virement = v.ligne ? v.virement : 0;
+  const depenses = somme(charges);
+  const resteAPrelever = r2(somme(charges.filter(l => !l.passee)) + (v.ligne && !v.ligne.passee ? virement : 0));
+  const fin = r2(salaire - virement - depenses);
+  const info = (nom, montant) => `<div class="virement info"><span class="coche" aria-hidden="true"></span><span class="qui">${nom}</span><b>${montant}</b></div>`;
+  const hero = `<div class="hero"><h3>Compte de ${esc(p)} · ${nomMois(d.mois).toLowerCase()}</h3>
+    ${salaire ? info('Salaire', '+ ' + eur(salaire)) : ''}
+    ${v.ligne ? `<button class="virement ${v.ligne.passee ? 'fait' : ''}" data-action="pointer" data-id="${v.ligne.id}" aria-pressed="${!!v.ligne.passee}"${verrou ? ' disabled' : ''}>
+      <span class="coche">${icone('coche', 3)}</span><span class="qui">Virement au joint</span><b>− ${eur(virement)}</b></button>` : ''}
+    ${info('Dépenses du mois', '− ' + eur(depenses))}
+  </div>`;
+  const tuiles = `<div class="tuiles">
+    <div class="tuile"><span>Reste à prélever</span><b>${eur(resteAPrelever)}</b></div>
+    <div class="tuile"><span>Reste en fin de mois</span><b class="${fin < 0 ? 'negatif' : ''}">${salaire ? eur(fin) : '—'}</b></div>
+  </div>`;
+  const lignes = charges.map(avecOrdre).sort(parJour).map(l => ligneHtml(l, { pointer: true, verrou }));
+  return hero + tuiles + bloc('Compte de ' + p, lignes.join(''), 'pointage');
 }
 
 function vueCharges() {
@@ -1124,6 +1164,8 @@ function champHtml(c) {
     entree = `<input ${nom} type="month" value="${esc(v)}">`;
   } else if (c.type === 'date') {
     entree = `<input ${nom} type="date" value="${esc(v)}">`;
+  } else if (c.type === 'zone') {
+    entree = `<textarea ${nom} rows="8" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${esc(c.placeholder || '')}">${esc(v)}</textarea>`;
   } else if (c.type === 'secret') {
     entree = `<input ${nom} type="password" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">`;
   } else if (c.type === 'brut' || c.type === 'lien') {
@@ -1162,7 +1204,7 @@ formulaire.addEventListener('submit', async e => {
       if (c.k === 'annee' && x != null && (x < 2000 || x > 2099 || x % 1)) return erreur('Année entre 2000 et 2099.');
       valeurs[c.k] = x;
     } else {
-      valeurs[c.k] = el.value.trim();
+      valeurs[c.k] = c.type === 'zone' ? el.value : el.value.trim();   // une liste collée garde ses tabulations
       if (!valeurs[c.k] && c.obligatoire) return erreur(`« ${c.label} » est à remplir.`);
     }
   }
@@ -1757,7 +1799,7 @@ const SECRETS = { codes: ['code'], comptes: ['mdp', 'plus'], documents: [] };   
 let cleCoffre = null, temoinOuvert = null;   // clé AES (non exportable) et témoin qui a servi à l'ouvrir
 const clairs = new Map();                    // id → { secret, v } : secrets déchiffrés, en mémoire seulement
 let derniereActivite = Date.now();
-const rechercheCoffre = { comptes: '', documents: '' };
+const rechercheCoffre = { codes: '', comptes: '', documents: '' };
 const coffre = () => (d && d.coffre) || [];
 const lienSur = l => /^https:\/\/[^\s"'<>]+$/i.test(String(l || '').trim());
 const parNom = (a, b) => String(a.titre).localeCompare(String(b.titre), 'fr', { sensitivity: 'base' });
@@ -1944,11 +1986,14 @@ async function copier(texte) {
 
 // --- Fiches ---
 
+/** Codes : l'ancienne « note » est devenue l'identifiant ; on ne la garde que si elle dit autre chose. */
+const noteGardee = (f, v) => f && f.note && f.note !== v.identifiant ? f.note : '';
+
 /** Enregistre une fiche : les secrets sont chiffrés avant tout, et jamais gardés en clair dans les données. */
 async function sauverCoffre(f, rubrique, v) {
   const o = {
     id: f ? f.id : nouvelIdLocal(), rubrique, groupe: v.groupe || '', titre: v.titre, identifiant: v.identifiant || '',
-    lien: (v.lien || '').trim(), note: v.note || '', secret: f ? f.secret : '', ordre: f ? f.ordre : 0
+    lien: (v.lien || '').trim(), note: 'note' in v ? v.note || '' : noteGardee(f, v), secret: f ? f.secret : '', ordre: f ? f.ordre : 0
   };
   if (SECRETS[rubrique].length) {
     const valeur = {};
@@ -1965,14 +2010,14 @@ async function sauverCoffre(f, rubrique, v) {
   sauver('Coffre', o);
 }
 
-function fenetreFiche(f, rubrique) {
+function fenetreFiche(f, rubrique, pre = {}) {
   rubrique = f ? f.rubrique : rubrique;
   const val = f ? (clair(f) || {}) : {};
   const champs = {
     codes: [
-      { k: 'titre', label: 'Nom', valeur: f ? f.titre : '', obligatoire: true, aide: 'Ex. Wi-Fi maison, alarme, portail, cadenas du vélo.' },
-      { k: 'code', label: 'Code (chiffré)', type: 'brut', valeur: val.code, copier: true },
-      { k: 'note', label: 'Note (visible sans ouvrir le coffre)', valeur: f ? f.note : '' }
+      { k: 'titre', label: 'Nom', valeur: f ? f.titre : '', obligatoire: true, aide: 'Ex. CAF, Freebox, Wi-Fi maison, alarme.' },
+      { k: 'identifiant', label: 'Identifiant', type: 'brut', valeur: f ? (f.identifiant || f.note) : '', copier: true },
+      { k: 'code', label: 'Mot de passe ou code (chiffré)', type: 'brut', valeur: val.code, copier: true }
     ],
     comptes: [
       { k: 'titre', label: 'Nom', valeur: f ? f.titre : '', obligatoire: true, aide: 'Ex. Banque Populaire, MAIF, Ameli, Free.' },
@@ -1984,10 +2029,10 @@ function fenetreFiche(f, rubrique) {
       { k: 'note', label: 'Note (visible sans ouvrir le coffre)', valeur: f ? f.note : '' }
     ],
     documents: [
-      { k: 'titre', label: 'Document', valeur: f ? f.titre : '', obligatoire: true, aide: 'Ex. Acte de vente, carte grise, livret de famille.' },
+      { k: 'titre', label: 'Document', valeur: f ? f.titre : pre.titre || '', obligatoire: true, aide: 'Ex. Acte de vente, carte grise, livret de famille.' },
       { k: 'groupe', label: 'Thème', type: 'liste', valeur: f ? f.groupe : '', options: THEMES_DOCS },
-      { k: 'lien', label: 'Lien Drive', type: 'lien', valeur: f ? f.lien : '', aide: 'Dans l’app Drive : ⋯ sur le document → Copier le lien.' },
-      { k: 'note', label: 'Où le trouver', valeur: f ? f.note : '', aide: 'Ex. Drive › Maison › Achat 2023, ou « classeur bleu, bureau ».' }
+      { k: 'lien', label: 'Lien Drive', type: 'lien', valeur: f ? f.lien : pre.lien || '', aide: 'Dans l’app Drive : ⋯ sur le document → Copier le lien.' },
+      { k: 'note', label: 'Où le trouver', valeur: f ? f.note : pre.note || '', aide: 'Ex. Drive › Maison › Achat 2023, ou « classeur bleu, bureau ».' }
     ]
   }[rubrique];
   const nouveau = { codes: 'Nouveau code', comptes: 'Nouveau compte', documents: 'Nouveau document' }[rubrique];
@@ -2004,6 +2049,58 @@ function fenetreFiche(f, rubrique) {
       rendre();
       effacer('Coffre', f.id);
     } : null
+  });
+}
+
+// --- Import d'une liste (copiée depuis un tableur) ---
+
+/**
+ * Une ligne par compte : nom, identifiant, mot de passe, séparés par une tabulation (copie depuis Google Sheets)
+ * ou par « ; ». S'il n'y a qu'une valeur après le nom, c'est le code (il est donc chiffré).
+ */
+function lireListe(texte) {
+  return String(texte || '').split(/\r?\n/).map(l => {
+    const cases = (l.indexOf('\t') >= 0 ? l.split('\t') : l.split(';')).map(x => x.trim());
+    const [titre, identifiant = '', code = ''] = cases;
+    return code ? { titre, identifiant, code } : { titre, identifiant: '', code: identifiant };
+  }).filter(x => x.titre && (x.code || x.identifiant) && !estEntete(x));
+}
+/** Ligne de titres du tableur (« USER », « MP », « Identifiant »…) : on l'ignore. */
+function estEntete(x) {
+  const mots = ['user', 'login', 'identifiant', 'mp', 'mdp', 'mot de passe', 'password', 'nom', 'code'];
+  return [x.titre, x.identifiant, x.code].filter(Boolean).every(t => mots.indexOf(normaliser(t)) >= 0);
+}
+
+function fenetreImport() {
+  ouvrir({
+    titre: 'Importer une liste',
+    texte: 'Dans Google Sheets, sélectionne les lignes (nom, identifiant, mot de passe), copie, puis colle ici. Les mots de passe sont chiffrés sur l’iPhone avant l’envoi. Un nom déjà présent dans les Codes est ignoré.',
+    coffre: true,
+    champs: [{ k: 'liste', label: 'Liste collée', type: 'zone', placeholder: 'CAF   identifiant   mot de passe' }],
+    libelleValider: 'Importer', libelleAttente: 'Chiffrement…',
+    validerAsync: async v => {
+      if (!cleCoffre) return 'Le coffre s’est refermé : rouvre-le et recommence.';
+      const deja = new Set(coffre().filter(f => f.rubrique === 'codes').map(f => normaliser(f.titre)));
+      const lignes = lireListe(v.liste), nouveaux = [];
+      let ignores = 0;
+      for (const l of lignes) {
+        const cle = normaliser(l.titre);
+        if (deja.has(cle)) { ignores++; continue; }
+        deja.add(cle);
+        const o = { id: nouvelIdLocal(), rubrique: 'codes', groupe: '', titre: l.titre, identifiant: l.identifiant,
+          lien: '', note: '', secret: '', ordre: 0 };
+        if (l.code) {
+          o.secret = await chiffrer(cleCoffre, o.id, { code: l.code });
+          clairs.set(o.id, { secret: o.secret, v: { code: l.code } });
+        }
+        nouveaux.push(o);
+      }
+      if (!nouveaux.length) return ignores ? 'Tous ces noms sont déjà dans les Codes.' : 'Aucune ligne reconnue : une ligne par compte, nom puis identifiant puis mot de passe.';
+      d.coffre = coffre().concat(nouveaux);
+      rendre();
+      nouveaux.forEach(o => sauver('Coffre', o));     // envoyés un par un, dans l'ordre
+      toast(nouveaux.length + (nouveaux.length > 1 ? ' codes importés' : ' code importé') + (ignores ? ' · ' + ignores + ' déjà présent' + (ignores > 1 ? 's' : '') : ''));
+    }
   });
 }
 
@@ -2046,11 +2143,15 @@ function parGroupe(items, ordre, defaut) {
 function vueCodes() {
   const items = coffre().filter(f => f.rubrique === 'codes').sort(parNom);
   return `${etatCoffre()}
+    ${items.length > 5 ? champRecherche('codes') : ''}
     <section class="bloc"><h3>Codes</h3><div class="liste">
-      ${items.map(f => `<div class="ligne"><button class="corps" data-action="c-fiche" data-id="${f.id}">
-          <span class="nom long">${esc(f.titre)}${f.note ? `<small>${esc(f.note)}</small>` : ''}</span>${valeurSecrete(f, 'code', true)}</button>${boutonCopier(f, 'code')}</div>`).join('')
-        || '<p class="vide">Wi-Fi, alarme, portail… Ajoute ton premier code.</p>'}
+      ${items.map(f => {
+        const ident = f.identifiant || f.note;
+        return `<div class="ligne" data-cherche="${esc(texteRecherche(f))}"><button class="corps" data-action="c-fiche" data-id="${f.id}">
+          <span class="nom long">${esc(f.titre)}${ident ? `<small>${esc(ident)}</small>` : ''}</span>${valeurSecrete(f, 'code', true)}</button>${boutonCopier(f, 'code')}</div>`;
+      }).join('') || '<p class="vide">Comptes, Wi-Fi, alarme… Ajoute ton premier code, ou importe une liste.</p>'}
       <button class="ajouter" data-action="c-ajout" data-v="codes">+ Ajouter un code</button></div></section>
+    ${d.coffreCle ? '<div class="actions-bas"><button class="lien" data-action="c-import">Importer une liste</button></div>' : ''}
     ${cleCoffre ? '<div class="actions-bas"><button class="lien" data-action="c-phrase">Changer la phrase secrète</button></div>' : ''}`;
 }
 
@@ -2078,12 +2179,61 @@ function vueDocuments() {
     return `<div class="ligne" data-cherche="${esc(texteRecherche(f))}"><a class="corps" href="${esc(f.lien.trim())}" target="_blank" rel="noopener noreferrer">${contenu}
       <span class="ouvre-lien">${icone('ouvrir', 1.8)}</span></a></div>`;
   };
-  return `${items.length > 5 ? champRecherche('documents') : ''}
+  return `${blocRechercheDrive()}
+    ${items.length > 5 ? champRecherche('documents') : ''}
     ${items.length ? '' : '<p class="aide intro">Pour chaque document : un nom, où le trouver, et le lien Drive (dans l’app Drive : ⋯ → Copier le lien). Un toucher l’ouvre dans Drive.</p>'}
     ${parGroupe(items, THEMES_DOCS, 'Autre').map(([g, liste], i) => `<section class="bloc"><h3>${esc(g)}${i === 0 ? ' ' + boutonModifier('documents') : ''}</h3><div class="liste">
       ${liste.map(ligne).join('')}</div></section>`).join('')}
     <div class="liste" style="margin-bottom:28px"><button class="ajouter" data-action="c-ajout" data-v="documents">+ Ajouter un document</button></div>`;
 }
+
+// --- Recherche dans le Drive (script installé dans l'autre compte Google) ---
+
+const drive = { q: '', resultats: null, enCours: false, erreur: '' };
+
+function blocRechercheDrive() {
+  if (!d.rechercheDrive) return '';
+  let resultats = '';
+  if (drive.enCours) resultats = '<p class="vide">Recherche dans le Drive…</p>';
+  else if (drive.erreur) resultats = `<p class="vide">${esc(drive.erreur)}</p>`;
+  else if (drive.resultats) {
+    resultats = drive.resultats.length ? drive.resultats.map((r, i) => `<div class="ligne">
+        <a class="corps" href="${esc(r.lien)}" target="_blank" rel="noopener noreferrer">
+          <span class="nom long">${esc(r.nom)}<small>${esc([r.type, r.dossier, r.modifie ? dateCourte(r.modifie) : ''].filter(Boolean).join(' · '))}</small></span>
+          <span class="ouvre-lien">${icone('ouvrir', 1.8)}</span></a>
+        <button class="copier" data-action="c-drive-ajout" data-i="${i}" aria-label="Ajouter aux documents">${icone('plus', 1.8)}</button></div>`).join('')
+      : '<p class="vide">Rien trouvé dans le Drive.</p>';
+  }
+  return `<form id="cherche-drive" class="cherche-drive" autocomplete="off">
+      <input class="recherche-drive" name="q" type="search" placeholder="Chercher dans le Drive…" value="${esc(drive.q)}"
+        autocorrect="off" enterkeyhint="search" aria-label="Chercher dans le Drive">
+      <button class="bouton principal" type="submit">Chercher</button></form>
+    ${resultats ? `<section class="bloc"><h3>Dans le Drive${drive.resultats && drive.resultats.length ? ' · ' + drive.resultats.length : ''}</h3><div class="liste">${resultats}</div></section>` : ''}`;
+}
+
+async function chercherDrive(q) {
+  drive.q = q = String(q || '').trim();
+  if (q.length < 2) { drive.erreur = 'Tape au moins 2 lettres.'; drive.resultats = null; rendre(); return; }
+  drive.enCours = true; drive.erreur = ''; rendre();
+  try {
+    const r = await fetch(d.rechercheDrive, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ code: stock.lire(CLE_CODE), action: 'chercher', args: { q } }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erreur === 'CODE_INVALIDE' ? 'La recherche Drive n’a pas le même code familial que l’appli.' : j.erreur);
+    drive.resultats = j.data;
+  } catch (e) {
+    drive.resultats = null;
+    drive.erreur = e && e.message && !/fetch|network|load/i.test(e.message) ? e.message : 'Drive injoignable. Vérifie le réseau et réessaie.';
+  }
+  if (q === drive.q) { drive.enCours = false; rendre(); }
+}
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'cherche-drive') return;
+  e.preventDefault();
+  const champ = e.target.elements.q;
+  champ.blur();                                    // ferme le clavier
+  chercherDrive(champ.value);
+});
 
 /** Recherche : on masque les lignes (sans tout redessiner, pour garder le clavier ouvert). */
 function filtrerCoffre() {
@@ -2108,6 +2258,12 @@ function clicCoffre(b) {
     case 'c-ouvrir': ouvrirCoffre(); return true;
     case 'c-fermer': verrouiller(); return true;
     case 'c-phrase': fenetreChangerPhrase(); return true;
+    case 'c-import': ouvrirCoffre(fenetreImport); return true;
+    case 'c-drive-ajout': {
+      const r = drive.resultats && drive.resultats[Number(b.dataset.i)];
+      if (r) fenetreFiche(null, 'documents', { titre: r.nom.replace(/\.[a-z0-9]{2,4}$/i, ''), lien: r.lien, note: r.dossier ? 'Drive › ' + r.dossier : 'Drive' });
+      return true;
+    }
     case 'c-ajout': {
       const r = b.dataset.v;
       r === 'documents' ? fenetreFiche(null, r) : ouvrirCoffre(() => fenetreFiche(null, r));
@@ -2150,6 +2306,7 @@ document.addEventListener('click', e => {
     case 'graphique': ouvrirGraphique(); break;
     case 'titre-mois': ouvrirGraphique(); break;
     case 'solde': ouvrirSolde(); break;
+    case 'compte-mois': compteMois = b.dataset.v; rendre(); break;
     case 'provision': fenetreProvision(id ? (d.provisions || []).find(x => x.id === id) : null); break;
     case 'recap-impots': ouvrirRecapImpots(); break;
     case 'rouvrir':
